@@ -13,7 +13,9 @@ import CoreLocation
 class CameraViewModel {
     
     enum CameraDestination {
-        case profile, clueLeave, communityShare
+        case profile
+        case clueLeave([String])
+        case communityShare
     }
     
     enum Input {

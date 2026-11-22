@@ -237,7 +237,7 @@ private extension MainViewController {
                     guard let currentLocation = self.locationManager.location else { return }
                     
                     let cameraViewModel = CameraViewModel()
-                    cameraViewModel.input.accept(.sender(.clueLeave))
+                    cameraViewModel.input.accept(.sender(.clueLeave(requestViewModel.output.selectedPetProfiles.value.map(\.petProfileId))))
                     cameraViewModel.markerLocation = currentLocation.coordinate
                     
                     let cameraView = UINavigationController(

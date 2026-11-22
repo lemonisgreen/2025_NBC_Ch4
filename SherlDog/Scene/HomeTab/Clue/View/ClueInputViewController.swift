@@ -284,6 +284,8 @@ class ClueInputViewController: UIViewController {
 
         var updatedClue = ClueModel(
             userID: currentClue.userID,
+            petProfileId: currentClue.petProfileId,
+            isSecret: currentClue.isSecret,
             latitude: currentClue.latitude,
             longitude: currentClue.longitude,
             content: updatedText,
@@ -332,9 +334,13 @@ class ClueInputViewController: UIViewController {
     
     private func saveToFirestore(userId: String, text: String, imageUrl: String) {
         guard let markerLocation else { return }
+        guard let sender = cameraViewModel?.output.sender.value,
+              case .clueLeave(let ids) = sender else { return }
 
         let clue = ClueModel(
             userID: userId,
+            petProfileId: ids,
+            isSecret: false, // TODO: 변경!!!!!!!!!!!!!!!
             latitude: markerLocation.latitude,
             longitude: markerLocation.longitude,
             content: text,

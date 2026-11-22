@@ -129,8 +129,11 @@ final class MainViewModel {
             )
         )
         .flatMap { clues in
-            BlockManager.shared.fetchBlockedUserIds()
-                .map { blocked in clues.filter { !blocked.contains($0.userID) } }
+            let secretFilter = clues.filter { !$0.isSecret }
+            let blockFilter = BlockManager.shared.fetchBlockedUserIds()
+                .map { blocked in secretFilter.filter { !blocked.contains($0.userID) } }
+            
+            return blockFilter
         }
         .observe(on: MainScheduler.instance)
         .subscribe(

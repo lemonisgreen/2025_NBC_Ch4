@@ -12,6 +12,8 @@ struct ClueModel: Codable {
     @DocumentID var documentId: String?
     
     let userID: String
+    let petProfileId: [String]
+    let isSecret: Bool
     let latitude: Double
     let longitude: Double
     let content: String
@@ -21,6 +23,8 @@ struct ClueModel: Codable {
     enum CodingKeys: String, CodingKey {
         case documentId
         case userID
+        case petProfileId
+        case isSecret
         case latitude
         case longitude
         case content

@@ -50,6 +50,33 @@ final class FirestoreManager {
     
     private init() {}
     
+    /// 컬렉션 내 모든 도큐먼트에 필드를 추가하는 메서드:
+    /// 모델이 변경됐을 경우 사용.
+    /// **반드시 일회성으로 사용하고 코드 제거할 것**
+    private func updateAllDocuments(
+        collection: FirestoreCollection,
+        fields: [String: Any]
+    ) async throws {
+        let db = Firestore.firestore()
+        let snapshot = try await db.collection(collection.rawValue).getDocuments()
+
+        // Firestore Batch는 최대 500개의 쓰기 작업을 지원
+        // 단위를 500으로 잡고
+        for chunk in stride(from: 0, to: snapshot.documents.count, by: 500) {
+            let batch = db.batch()
+            let documents = Array(
+                snapshot.documents[chunk..<min(chunk + 500, snapshot.documents.count)]
+            )
+
+            for document in documents {
+                batch.updateData(fields, forDocument: document.reference)
+            }
+
+            try await batch.commit()
+        }
+        print("Firestore Field 업데이트 작업 완료")
+    }
+    
     private func getActualValue<T>(field: String, value: Any?) -> T? {
         if let val = value as? T {
             return val
@@ -133,6 +160,7 @@ final class FirestoreManager {
             
             return Single.create { [weak self] single in
                 self?.db.collection(query.collection.rawValue)
+                    .whereField(field.isSecret.rawValue, isEqualTo: false)
                     .whereField(field.date.rawValue, isGreaterThanOrEqualTo: start)
                     .whereField(field.date.rawValue, isLessThan: end)
                     .whereField(field.latitude.rawValue, isGreaterThan: bounds.s)
