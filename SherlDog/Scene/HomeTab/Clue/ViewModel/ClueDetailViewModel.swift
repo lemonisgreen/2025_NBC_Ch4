@@ -23,12 +23,16 @@ final class ClueDetailViewModel {
     struct ClueCellData {
         var clue: ClueModel
         let profile: HumanProfileModel?
+        let petProfiles: [PetProfile]
         var imageURL: String { clue.image }
         var content: String { clue.content }
         var header: PostHeaderModel {
-            PostHeaderModel(profileImage: profile?.image ?? "",
-                            name: profile?.nickname ?? SDLiteral.CommunityView.unknownUser,
-                            petProfile: [], postDate: clue.date)
+            PostHeaderModel(
+                profileImage: profile?.image ?? "",
+                name: profile?.nickname ?? SDLiteral.CommunityView.unknownUser,
+                petProfile: petProfiles,
+                postDate: clue.date
+            )
         }
     }
     
@@ -57,7 +61,7 @@ final class ClueDetailViewModel {
     
     init(clue: ClueModel) {
         self.output.isLoading.accept(true)
-        updateUI(with: clue)
+        updateCluster(with: [clue])
     }
     
     init(clues: [ClueModel]) {
@@ -94,10 +98,6 @@ final class ClueDetailViewModel {
         data[index].clue = clue
     }
 
-    private func updateUI(with clue: ClueModel) {
-        updateCluster(with: [clue])
-    }
-
     private func updateCluster(with clues: [ClueModel]) {
         guard !clues.isEmpty else {
             data = []
@@ -116,11 +116,20 @@ final class ClueDetailViewModel {
             .map { (userId, $0.first) }
             .catchAndReturn((userId, nil))
         }
-        Single.zip(profiles)
+        let petProfileIds = Set(clues.flatMap(\.petProfileId).filter { !$0.isEmpty })
+
+        Single.zip(Single.zip(profiles), loadPetProfiles(ids: petProfileIds))
             .observe(on: MainScheduler.instance)
-            .subscribe(onSuccess: { [weak self] profiles in
-                let byId = Dictionary(uniqueKeysWithValues: profiles)
-                self?.data = clues.map { ClueCellData(clue: $0, profile: byId[$0.userID] ?? nil) }
+            .subscribe(onSuccess: { [weak self] result in
+                let (profiles, petsById) = result
+                let profilesById = Dictionary(uniqueKeysWithValues: profiles)
+                self?.data = clues.map { clue in
+                    ClueCellData(
+                        clue: clue,
+                        profile: profilesById[clue.userID] ?? nil,
+                        petProfiles: clue.petProfileId.compactMap { petsById[$0] }
+                    )
+                }
                 self?.output.isLoading.accept(false)
             }, onFailure: { [weak self] error in
                 self?.output.isLoading.accept(false)
@@ -162,5 +171,20 @@ final class ClueDetailViewModel {
             }
         )
         .disposed(by: disposeBag)
+    }
+
+    private func loadPetProfiles(ids: Set<String>) -> Single<[String: PetProfile]> {
+        guard !ids.isEmpty else { return .just([:]) }
+
+        let requests = ids.map { id in
+            FirestoreManager.shared.fetchQuery(
+                FirestoreQuery<PetProfile>(collection: .petProfile, type: .document(id: id))
+            )
+            .catchAndReturn([])
+            .map { profiles in profiles.first.map { (id, $0) } }
+        }
+
+        return Single.zip(requests)
+            .map { Dictionary(uniqueKeysWithValues: $0.compactMap { $0 }) }
     }
 }

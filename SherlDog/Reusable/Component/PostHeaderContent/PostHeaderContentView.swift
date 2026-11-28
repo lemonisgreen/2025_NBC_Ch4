@@ -20,7 +20,12 @@ struct PostHeaderModel {
 final class PostHeaderContentView: UIView {
     private let profileImageView = UIImageView()
     private let nameLabel = UILabel()
+    private let dateLabel = UILabel()
     private let infoLabel = UILabel()
+    private let petProfilesView = OverlappingPetProfilesView(diameter: 24,
+                                                             overlap: 12)
+    private let nameConfigStack = UIStackView()
+    private let infoStackView = UIStackView()
     private let nameInfoStackView = UIStackView()
     private let horizontalStackView = UIStackView()
     let configButton = UIButton()
@@ -38,12 +43,15 @@ final class PostHeaderContentView: UIView {
         profileImageView.image = nil
         nameLabel.text = nil
         infoLabel.text = nil
+        petProfilesView.clear()
     }
 
     func configure(data: PostHeaderModel) {
         nameLabel.text = data.name
-        infoLabel.text = [petProfilesToNames(data.petProfile), timestampToDate(data.postDate)]
-            .filter { !$0.isEmpty }.joined(separator: SDLiteral.CommunityView.separateDot)
+//        infoLabel.text = [petProfilesToNames(data.petProfile), timestampToDate(data.postDate)]
+//            .filter { !$0.isEmpty }.joined(separator: SDLiteral.CommunityView.separateDot)
+        infoLabel.text = petProfilesToNames(data.petProfile)
+        dateLabel.text = SDLiteral.CommunityView.separateDot + timestampToDate(data.postDate)
 
         let size = CGSize(width: 32, height: 32)
         let processor = DownsamplingImageProcessor(size: size)
@@ -55,6 +63,8 @@ final class PostHeaderContentView: UIView {
             .fade(duration: 0.25)
             .onFailureImage(UIImage.petAvatar)
             .set(to: profileImageView)
+        
+        petProfilesView.setProfiles(data.petProfile)
     }
 
     func settingMenu(menu: UIMenu) {
@@ -78,20 +88,29 @@ extension PostHeaderContentView {
 
 private extension PostHeaderContentView {
     func setupUI() {
+        nameConfigStack.axis = .horizontal
+        nameConfigStack.alignment = .center
+        nameConfigStack.distribution = .equalSpacing
+        
+        infoStackView.axis = .horizontal
+        infoStackView.alignment = .center
+        infoStackView.spacing = 3
+        
         nameInfoStackView.axis = .vertical
-        nameInfoStackView.alignment = .leading
-        nameInfoStackView.spacing = 2
+        nameInfoStackView.alignment = .fill
+        nameInfoStackView.spacing = 0
 
         horizontalStackView.axis = .horizontal
         horizontalStackView.alignment = .center
         horizontalStackView.spacing = 8
-
-        [nameLabel, infoLabel].forEach { nameInfoStackView.addArrangedSubview($0) }
+        
+        [petProfilesView, infoLabel, dateLabel].forEach { infoStackView.addArrangedSubview($0) }
+        [nameLabel, configButton].forEach { nameConfigStack.addArrangedSubview($0) }
+        [nameConfigStack, infoStackView].forEach { nameInfoStackView.addArrangedSubview($0) }
         [profileImageView, nameInfoStackView].forEach { horizontalStackView.addArrangedSubview($0) }
 
         addSubviews([
-            horizontalStackView,
-            configButton
+            horizontalStackView
         ])
 
         horizontalStackView.addGestureRecognizer(tap)
@@ -101,12 +120,15 @@ private extension PostHeaderContentView {
         profileImageView.layer.cornerRadius = 8
         profileImageView.clipsToBounds = true
 
-        nameLabel.font = .body4
+        nameLabel.font = .body1
         nameLabel.textColor = .textPrimary
-
-        infoLabel.font = .alert2
+        
+        infoLabel.font = .body5
         infoLabel.textColor = .gray500
-
+        
+        dateLabel.font = .body5
+        dateLabel.textColor = .gray500
+        
         configButton.setTitle(SDLiteral.CommunityView.dotdotdot, for: .normal)
         configButton.setTitleColor(.textPrimary, for: .normal)
         configButton.titleLabel?.font = .body1
@@ -115,20 +137,21 @@ private extension PostHeaderContentView {
 
     func configureUI() {
         profileImageView.snp.makeConstraints {
-            $0.size.equalTo(32)
+            $0.size.equalTo(44)
         }
 
         horizontalStackView.snp.makeConstraints {
-            $0.top.bottom.equalToSuperview().inset(12)
+            $0.top.bottom.equalToSuperview()
             $0.leading.equalToSuperview()
-            $0.trailing.lessThanOrEqualTo(configButton.snp.leading).offset(-8)
-        }
-
-        configButton.setContentHuggingPriority(.required, for: .horizontal)
-        configButton.snp.makeConstraints {
             $0.trailing.equalToSuperview()
-            $0.centerY.equalTo(horizontalStackView)
         }
+        
+        configButton.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+        dateLabel.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+//        configButton.snp.makeConstraints {
+//            $0.trailing.equalToSuperview()
+//            $0.centerY.equalTo(horizontalStackView)
+//        }
     }
 }
 

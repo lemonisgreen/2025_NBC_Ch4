@@ -72,7 +72,11 @@ final class WalkEndModalViewController: UIViewController {
     private let stepLabelWrapper = UIView()
     
     private let walkEndStack = UIStackView()
-    private let dogImagesStack = UIStackView()
+    private let petProfilesView = OverlappingPetProfilesView(
+        diameter: 32,
+        borderColor: .textInverse,
+        downsamplingSize: CGSize(width: 100, height: 100)
+    )
     private let labelAndButtonStack = UIStackView()
     private let todayInvPathLabel = UIImageView()
     private let mapBackgroundImageView = UIImageView()
@@ -506,10 +510,6 @@ private extension WalkEndModalViewController {
         showProfileButton.setImage(UIImage(named: "showProfile"), for: .normal)
         showProfileButton.snp.makeConstraints { $0.size.equalTo(CGSize(width: 79, height: 33)) }
         
-        dogImagesStack.axis = .horizontal
-        dogImagesStack.spacing = -20
-        dogImagesStack.alignment = .center
-        
         labelAndButtonStack.axis = .horizontal
         labelAndButtonStack.spacing = 8
         labelAndButtonStack.alignment = .center
@@ -519,7 +519,7 @@ private extension WalkEndModalViewController {
         walkEndStack.axis = .horizontal
         walkEndStack.alignment = .center
         walkEndStack.spacing = 12
-        walkEndStack.addArrangedSubview(dogImagesStack)
+        walkEndStack.addArrangedSubview(petProfilesView)
         walkEndStack.addArrangedSubview(labelAndButtonStack)
         
         todayInvPathLabel.image = UIImage(named: "todayInvPathLabel")
@@ -632,51 +632,14 @@ private extension WalkEndModalViewController {
 private extension WalkEndModalViewController {
     
     func setPetImages() {
-        dogImagesStack.arrangedSubviews.forEach {
-            dogImagesStack.removeArrangedSubview($0)
-            $0.removeFromSuperview()
-        }
-        
-        dogImagesStack.spacing = selectedPetProfiles.count > 1 ? -20 : 0
-        
         if selectedPetProfiles.isEmpty {
-            // 기본 이미지 (선택된 강아지가 없을 때)
-            [UIImage.sampleDog, .sampleDog, .sampleDog].forEach { img in
-                let iv = UIImageView(image: img)
-                iv.contentMode = .scaleAspectFill
-                iv.clipsToBounds = true
-                iv.layer.cornerRadius = 16
-                iv.snp.makeConstraints { $0.size.equalTo(32) }
-                dogImagesStack.addArrangedSubview(iv)
-            }
+            petProfilesView.setImages(Array(repeating: .local(.sampleDog), count: 3))
             return
         }
-        
-        selectedPetProfiles.forEach { profile in
-            let imageView = UIImageView()
-            imageView.contentMode = .scaleAspectFill
-            imageView.clipsToBounds = true
-            imageView.layer.cornerRadius = 16
-            imageView.layer.borderColor = UIColor(named: "textInverse")?.cgColor
-            imageView.layer.borderWidth = 1
-            imageView.snp.makeConstraints { $0.size.equalTo(32) }
-            
-            if let url = URL(string: profile.image) {
-                let processor = DownsamplingImageProcessor(size: CGSize(width: 100, height: 100))
-                imageView.kf.indicatorType = .activity
-                KF.url(url)
-                    .placeholder(UIImage.petAvatar)
-                    .setProcessor(processor)
-                    .cacheOriginalImage()
-                    .fade(duration: 0.25)
-                    .onFailureImage(UIImage.petAvatar)
-                    .set(to: imageView)
-            }
-            
-            dogImagesStack.addArrangedSubview(imageView)
-        }
+
+        petProfilesView.setProfiles(selectedPetProfiles)
     }
-    
+
     func addVerticalSeparators() {
         infoBox.layoutIfNeeded()
         

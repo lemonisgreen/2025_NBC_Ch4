@@ -137,22 +137,19 @@ extension ArchiveViewModel {
             )
         )
         .flatMap { data -> Single<[ClueToList]> in
-            guard !data.isEmpty else { return .just([]) }
-            return FirestoreManager.shared.fetchQuery(
-                FirestoreQuery<PetProfile>(
-                    collection: .petProfile,
-                    type: .whereField(field: "userId", value: userId)
-                )
-            )
-            .catchAndReturn([])
-            .map { profiles in
-                let sortedClue = data.sorted(by: { $0.date.dateValue() > $1.date.dateValue() } )
-                return sortedClue.enumerated().map { index, clue in
-                    let caseNumber = sortedClue.count - index
-                    
-                    return ClueToList(from: clue, caseNumber: caseNumber, profile: profiles)
+            let sortedClue = data.sorted(by: { $0.date.dateValue() > $1.date.dateValue() } )
+            let ids = Set(data.flatMap(\.petProfileId))
+            
+            return self.loadPetProfiles(ids: ids)
+                .map { profiles in
+                    sortedClue.enumerated().map { index, clue in
+                        let caseNumber = sortedClue.count - index
+                        
+                        return ClueToList(from: clue,
+                                          caseNumber: caseNumber,
+                                          profile: clue.petProfileId.compactMap { profiles[$0] })
+                    }
                 }
-            }
         }
         .observe(on: MainScheduler.instance)
         .subscribe(onSuccess: { [weak self] rows in

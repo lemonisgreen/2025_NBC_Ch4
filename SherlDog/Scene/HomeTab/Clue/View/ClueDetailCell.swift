@@ -126,12 +126,12 @@ class ClueDetailCell: UICollectionViewCell {
         }
 
         headerContentView.snp.makeConstraints {
-            $0.top.equalTo(polaroidBackgroundImageView.snp.bottom).offset(4)
+            $0.top.equalTo(polaroidBackgroundImageView.snp.bottom).offset(6)
             $0.leading.trailing.equalToSuperview().inset(24)
         }
 
         clipNoteBackgroundImageView.snp.makeConstraints {
-            $0.top.equalTo(headerContentView.snp.bottom).offset(-16)
+            $0.top.equalTo(headerContentView.snp.bottom).offset(-8)
             $0.leading.trailing.equalToSuperview().inset(14)
             $0.bottom.equalToSuperview().inset(8)
         }

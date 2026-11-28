@@ -8,7 +8,6 @@
 import UIKit
 import RxSwift
 import RxCocoa
-import Kingfisher
 
 class ArchiveCell: UICollectionViewCell {
     static let identifier: String = "ArchiveCell"
@@ -38,7 +37,7 @@ class ArchiveCell: UICollectionViewCell {
     private let totalstackView = UIStackView()
     private let caseAndDateStackView = UIStackView()
     private let infoStackView = UIStackView()
-    private let petProfileStackView = UIStackView()
+    private let petProfilesView = OverlappingPetProfilesView()
     
     // MARK: - Initialize
     override init(frame: CGRect) {
@@ -65,7 +64,7 @@ class ArchiveCell: UICollectionViewCell {
         infoLabel.text = nil
         selectedStateImageView.image = nil
         contentView.gestureRecognizers?.removeAll()
-        petProfileStackView.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        petProfilesView.clear()
         self.disposeBag = DisposeBag()
     }
     
@@ -84,41 +83,16 @@ extension ArchiveCell {
                                      data.duration,
                                      data.steps)
         
-        showPetProfiles(data.petProfile)
+        petProfilesView.setProfiles(data.petProfile)
     }
 
     func settingCell(data: ClueToList) {
         dateLabel.text = data.date
         caseNumberLabel.text = String(format: SDLiteral.ArchiveView.Clue.caseNumber, data.caseNumber)
         infoLabel.text = data.clue.content
-        showPetProfiles(data.petProfile)
+        petProfilesView.setProfiles(data.petProfile)
     }
 
-    private func showPetProfiles(_ profiles: [PetProfile]) {
-        profiles.forEach { profile in
-            let imageView = UIImageView()
-            imageView.layer.cornerRadius = 18
-            imageView.clipsToBounds = true
-            
-            imageView.snp.makeConstraints { $0.size.equalTo(36) }
-            
-            let processor = DownsamplingImageProcessor(size: .init(width: 36, height: 36))
-            
-            imageView.kf.indicatorType = .activity
-            KF.url(URL(string: profile.image))
-                .placeholder(UIImage.petAvatar)
-                .setProcessor(processor)
-                .cacheOriginalImage()
-                .fade(duration: 0.25)
-                .onFailureImage(UIImage.petAvatar)
-                .onSuccess { result in }
-                .onFailure { error in }
-                .set(to: imageView)
-            
-            self.petProfileStackView.addArrangedSubview(imageView)
-        }
-    }
-    
     func bind(isSelectMode: Driver<Bool>) {
         isSelectMode
             .drive(onNext: { [weak self] in self?.toggleSelectMode(selectable: $0) })
@@ -147,7 +121,7 @@ extension ArchiveCell {
         [
             caseAndDateStackView,
             infoStackView,
-            petProfileStackView
+            petProfilesView
         ].forEach { totalstackView.addArrangedSubview($0) }
         
         contentView.addSubviews([
@@ -175,10 +149,6 @@ extension ArchiveCell {
         infoStackView.axis = .horizontal
         infoStackView.spacing = 3
         infoStackView.alignment = .center
-        
-        petProfileStackView.axis = .horizontal
-        petProfileStackView.spacing = -8
-        petProfileStackView.alignment = .center
         
         caseNumberLabel.font = .title5
         caseNumberLabel.textColor = .gray500

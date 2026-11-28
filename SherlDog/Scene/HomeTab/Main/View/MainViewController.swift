@@ -13,7 +13,6 @@ import RxSwift
 import RxCoreLocation
 import CoreLocation
 import FirebaseAuth
-import Kingfisher
 
 class MainViewController: UIViewController {
     
@@ -54,7 +53,10 @@ class MainViewController: UIViewController {
     private let titleStack = UIStackView()
     private let valueStack = UIStackView()
     private let statusStack = UIStackView()
-    private let detectiveImageStack = UIStackView()
+    private let detectiveProfilesView = OverlappingPetProfilesView(
+        borderColor: .textInverse,
+        downsamplingSize: CGSize(width: 100, height: 100)
+    )
     
     private var selectedPetImage: [String] = ["sampleDogImage", "sampleDogImage", "sampleDogImage"]
     
@@ -315,7 +317,7 @@ private extension MainViewController {
                 
                 if !selectedProfiles.isEmpty {
                     self.selectedPetImage = selectedProfiles.map { $0.image }
-                    self.updateDetectiveImageStack()
+                    self.updateDetectiveProfiles()
                 }
             })
             .disposed(by: disposeBag)
@@ -325,36 +327,15 @@ private extension MainViewController {
 // MARK: - UI Updates
 private extension MainViewController {
     
-    func updateDetectiveImageStack() {
-        detectiveImageStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        detectiveImageStack.spacing = selectedPetImage.count > 1 ? -8 : 0
-        
-        selectedPetImage.forEach { imageName in
-            let imageView = UIImageView()
-            imageView.contentMode = .scaleAspectFill
-            imageView.clipsToBounds = true
-            imageView.layer.cornerRadius = 18
-            imageView.layer.borderColor = UIColor(named: "textInverse")?.cgColor
-            imageView.layer.borderWidth = 1
-            imageView.snp.makeConstraints { $0.size.equalTo(36) }
-            
+    func updateDetectiveProfiles() {
+        let sources: [OverlappingPetProfilesView.ImageSource] = selectedPetImage.map { imageName in
             if imageName.hasPrefix("http"), let url = URL(string: imageName) {
-                let processor = DownsamplingImageProcessor(size: CGSize(width: 100, height: 100))
-                imageView.kf.indicatorType = .activity
-                KF.url(url)
-                    .placeholder(UIImage.petAvatar)
-                    .setProcessor(processor)
-                    .cacheOriginalImage()
-                    .fade(duration: 0.25)
-                    .onFailureImage(UIImage.petAvatar)
-                    .set(to: imageView)
-            } else {
-                imageView.image = UIImage(named: imageName)
+                return .remote(url)
             }
-            
-            detectiveImageStack.addArrangedSubview(imageView)
+            return .local(UIImage(named: imageName))
         }
-        
+        detectiveProfilesView.setImages(sources)
+
         statusLabel.text = selectedPetImage.count > 1 ? "멍탐정들과 함께 수사 중" : "멍탐정과 함께 수사 중"
     }
     
@@ -429,10 +410,6 @@ private extension MainViewController {
         gradientLayer.startPoint = .init(x: 0.5, y: 0.0)
         gradientLayer.endPoint = .init(x: 0.5, y: 0.3)
         
-        // detectiveImageStack 설정
-        detectiveImageStack.axis = .horizontal
-        detectiveImageStack.alignment = .center
-        
         statusLabel.text = "멍탐정과 함께 수사 중"
         statusLabel.textAlignment = .center
         statusLabel.font = .body2
@@ -468,7 +445,7 @@ private extension MainViewController {
         
         [distanceValueLabel, trackingTimeLabel, stepCountLabel].forEach { valueStack.addArrangedSubview($0) }
         [distanceLabel, timeLabel, stepsLabel].forEach { titleStack.addArrangedSubview($0) }
-        [detectiveImageStack, statusLabel].forEach { statusStack.addArrangedSubview($0) }
+        [detectiveProfilesView, statusLabel].forEach { statusStack.addArrangedSubview($0) }
         
         [titleStack, valueStack, statusStack].forEach { statusView.addSubview($0) }
         [mapView, statusView, endButton, clueButton, walkStartButton, locationButton].forEach { view.addSubview($0) }
