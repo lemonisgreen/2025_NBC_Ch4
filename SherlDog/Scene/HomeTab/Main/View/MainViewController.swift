@@ -13,7 +13,6 @@ import RxSwift
 import RxCoreLocation
 import CoreLocation
 import FirebaseAuth
-import Kingfisher
 
 class MainViewController: UIViewController {
     
@@ -54,7 +53,10 @@ class MainViewController: UIViewController {
     private let titleStack = UIStackView()
     private let valueStack = UIStackView()
     private let statusStack = UIStackView()
-    private let detectiveImageStack = UIStackView()
+    private let detectiveProfilesView = OverlappingPetProfilesView(
+        borderColor: .textInverse,
+        downsamplingSize: CGSize(width: 100, height: 100)
+    )
     
     private var selectedPetImage: [String] = ["sampleDogImage", "sampleDogImage", "sampleDogImage"]
     
@@ -77,8 +79,6 @@ class MainViewController: UIViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         self.navigationController?.setNavigationBarHidden(true, animated: false)
-        
-        input.reloadClues.accept(())
     }
 }
 // MARK: - Setup & Permissions
@@ -112,6 +112,8 @@ private extension MainViewController {
         guard !didSetup else { return }
         didSetup = true
         
+        mapView.addCameraDelegate(delegate: self)
+        mapView.addLoadDelegate(delegate: self)
         pathRenderer = PathRenderer(mapView: mapView)
         
         clueMarkerRenderer = ClueMarkerRenderer(mapView: mapView)
@@ -119,6 +121,22 @@ private extension MainViewController {
             guard let self else { return }
             let vm = ClueDetailViewModel(clue: clue)
             let detailVC = ClueDetailViewController(viewModel: vm)
+            detailVC.onCluesChanged = { [weak self] in
+                guard let self else { return }
+                self.viewModel.input.mapBounds.accept(self.mapView.contentBounds)
+            }
+            detailVC.modalPresentationStyle = .pageSheet
+            detailVC.sheetPresentationController?.setModalSize(type: .clue, grabber: true)
+            self.present(detailVC, animated: true)
+        }
+        clueMarkerRenderer.onTapCluster = { [weak self] clues in
+            guard let self else { return }
+            let vm = ClueDetailViewModel(clues: clues)
+            let detailVC = ClueDetailViewController(viewModel: vm)
+            detailVC.onCluesChanged = { [weak self] in
+                guard let self else { return }
+                self.viewModel.input.mapBounds.accept(self.mapView.contentBounds)
+            }
             detailVC.modalPresentationStyle = .pageSheet
             detailVC.sheetPresentationController?.setModalSize(type: .clue, grabber: true)
             self.present(detailVC, animated: true)
@@ -155,10 +173,7 @@ private extension MainViewController {
             .observe(on: MainScheduler.instance)
             .subscribe(onNext: { [weak self] clues in
                 guard let self else { return }
-                self.clueMarkerRenderer.clear()
-                if !clues.isEmpty {
-                    self.clueMarkerRenderer.render(clues: clues)
-                }
+                self.clueMarkerRenderer.updateClusters(items: clues)
             })
             .disposed(by: disposeBag)
         
@@ -223,21 +238,8 @@ private extension MainViewController {
                     
                     guard let currentLocation = self.locationManager.location else { return }
                     
-                    self.clueMarkerRenderer.addTemporaryMarker(
-                        latitude: currentLocation.coordinate.latitude,
-                        longitude: currentLocation.coordinate.longitude
-                    ) { [weak self] in
-                        guard let self else { return }
-                        let viewModel = ClueDetailViewModel(coordinate: currentLocation.coordinate)
-                        let detailVC = ClueDetailViewController(viewModel: viewModel)
-                        let nav = UINavigationController(rootViewController: detailVC)
-                        nav.modalPresentationStyle = .pageSheet
-                        nav.sheetPresentationController?.setModalSize(type: .clue, grabber: true)
-                        self.present(nav, animated: true)
-                    }
-                    
                     let cameraViewModel = CameraViewModel()
-                    cameraViewModel.input.accept(.sender(.clueLeave))
+                    cameraViewModel.input.accept(.sender(.clueLeave(requestViewModel.output.selectedPetProfiles.value.map(\.petProfileId))))
                     cameraViewModel.markerLocation = currentLocation.coordinate
                     
                     let cameraView = UINavigationController(
@@ -315,7 +317,7 @@ private extension MainViewController {
                 
                 if !selectedProfiles.isEmpty {
                     self.selectedPetImage = selectedProfiles.map { $0.image }
-                    self.updateDetectiveImageStack()
+                    self.updateDetectiveProfiles()
                 }
             })
             .disposed(by: disposeBag)
@@ -325,36 +327,15 @@ private extension MainViewController {
 // MARK: - UI Updates
 private extension MainViewController {
     
-    func updateDetectiveImageStack() {
-        detectiveImageStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        detectiveImageStack.spacing = selectedPetImage.count > 1 ? -8 : 0
-        
-        selectedPetImage.forEach { imageName in
-            let imageView = UIImageView()
-            imageView.contentMode = .scaleAspectFill
-            imageView.clipsToBounds = true
-            imageView.layer.cornerRadius = 18
-            imageView.layer.borderColor = UIColor(named: "textInverse")?.cgColor
-            imageView.layer.borderWidth = 1
-            imageView.snp.makeConstraints { $0.size.equalTo(36) }
-            
+    func updateDetectiveProfiles() {
+        let sources: [OverlappingPetProfilesView.ImageSource] = selectedPetImage.map { imageName in
             if imageName.hasPrefix("http"), let url = URL(string: imageName) {
-                let processor = DownsamplingImageProcessor(size: CGSize(width: 100, height: 100))
-                imageView.kf.indicatorType = .activity
-                KF.url(url)
-                    .placeholder(UIImage.petAvatar)
-                    .setProcessor(processor)
-                    .cacheOriginalImage()
-                    .fade(duration: 0.25)
-                    .onFailureImage(UIImage.petAvatar)
-                    .set(to: imageView)
-            } else {
-                imageView.image = UIImage(named: imageName)
+                return .remote(url)
             }
-            
-            detectiveImageStack.addArrangedSubview(imageView)
+            return .local(UIImage(named: imageName))
         }
-        
+        detectiveProfilesView.setImages(sources)
+
         statusLabel.text = selectedPetImage.count > 1 ? "멍탐정들과 함께 수사 중" : "멍탐정과 함께 수사 중"
     }
     
@@ -429,10 +410,6 @@ private extension MainViewController {
         gradientLayer.startPoint = .init(x: 0.5, y: 0.0)
         gradientLayer.endPoint = .init(x: 0.5, y: 0.3)
         
-        // detectiveImageStack 설정
-        detectiveImageStack.axis = .horizontal
-        detectiveImageStack.alignment = .center
-        
         statusLabel.text = "멍탐정과 함께 수사 중"
         statusLabel.textAlignment = .center
         statusLabel.font = .body2
@@ -468,7 +445,7 @@ private extension MainViewController {
         
         [distanceValueLabel, trackingTimeLabel, stepCountLabel].forEach { valueStack.addArrangedSubview($0) }
         [distanceLabel, timeLabel, stepsLabel].forEach { titleStack.addArrangedSubview($0) }
-        [detectiveImageStack, statusLabel].forEach { statusStack.addArrangedSubview($0) }
+        [detectiveProfilesView, statusLabel].forEach { statusStack.addArrangedSubview($0) }
         
         [titleStack, valueStack, statusStack].forEach { statusView.addSubview($0) }
         [mapView, statusView, endButton, clueButton, walkStartButton, locationButton].forEach { view.addSubview($0) }
@@ -681,5 +658,23 @@ private extension MainViewController {
         return renderer.image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
+    }
+    
+    func reloadClues() {
+        self.viewModel.input.mapBounds.accept(mapView.contentBounds)
+    }
+}
+
+// MARK: - MapViewCameraDelegate
+extension MainViewController: NMFMapViewCameraDelegate {
+    func mapViewCameraIdle(_ mapView: NMFMapView) {
+        self.reloadClues()
+    }
+}
+
+// MARK: - MapViewLoadDelegate
+extension MainViewController: NMFMapViewLoadDelegate {
+    func mapViewDidFinishLoadingMap(_ mapView: NMFMapView) {
+        self.reloadClues()
     }
 }

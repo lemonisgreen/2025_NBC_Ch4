@@ -15,7 +15,10 @@ final class MediaCell: UICollectionViewCell {
     static let identifier = "MediaCell"
     
     private let imageView = UIImageView()
-    private let petProfileStackView = UIStackView()
+    private let petProfilesView = OverlappingPetProfilesView(
+        placeholder: .logo,
+        failureImage: UIImage(systemName: "xmark")
+    )
     private let doubleTap = UITapGestureRecognizer()
     
     var disposeBag = DisposeBag()
@@ -31,7 +34,7 @@ final class MediaCell: UICollectionViewCell {
         super.prepareForReuse()
         
         imageView.image = nil
-        petProfileStackView.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        petProfilesView.clear()
         disposeBag = DisposeBag()
     }
     
@@ -51,27 +54,7 @@ final class MediaCell: UICollectionViewCell {
     }
     
     func settingPetProfile(profile: [PetProfile]) {
-        profile.forEach {
-            let imageView = UIImageView()
-            imageView.contentMode = .scaleAspectFill
-            imageView.clipsToBounds = true
-            imageView.layer.cornerRadius = 18
-            imageView.layer.borderColor = UIColor.white.cgColor
-            imageView.layer.borderWidth = 1
-            imageView.snp.makeConstraints { $0.size.equalTo(36) }
-            
-            imageView.kf.indicatorType = .activity
-            let processor = DownsamplingImageProcessor(size: CGSize(width: 36, height: 36))
-            KF.url(URL(string: $0.image))
-                .placeholder(UIImage.logo)
-                .setProcessor(processor)
-                .cacheOriginalImage()
-                .fade(duration: 0.25)
-                .onFailureImage(UIImage(systemName: "xmark"))
-                .set(to: imageView)
-            
-            self.petProfileStackView.addArrangedSubview(imageView)
-        }
+        petProfilesView.setProfiles(profile)
     }
 }
 
@@ -80,7 +63,7 @@ extension MediaCell {
     private func setupUI() {
         contentView.addSubviews([
             imageView,
-            petProfileStackView
+            petProfilesView
         ])
         
         addGestureRecognizer(doubleTap)
@@ -89,16 +72,15 @@ extension MediaCell {
         
         imageView.contentMode = .scaleAspectFill
         imageView.clipsToBounds = true
-        
-        petProfileStackView.axis = .horizontal
-        petProfileStackView.spacing = -18
-        petProfileStackView.alignment = .center
     }
     
     private func configureUI() {
-        imageView.snp.makeConstraints { $0.edges.equalToSuperview() }
+        imageView.snp.makeConstraints {
+            $0.verticalEdges.equalToSuperview().inset(6)
+            $0.horizontalEdges.equalToSuperview()
+        }
         
-        petProfileStackView.snp.makeConstraints {
+        petProfilesView.snp.makeConstraints {
             $0.leading.top.equalToSuperview().inset(12)
         }
     }

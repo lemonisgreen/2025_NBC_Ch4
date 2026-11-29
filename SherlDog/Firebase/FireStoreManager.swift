@@ -37,7 +37,7 @@ enum FirestoreQueryType {
     case document(id: String)
     case whereField(field: String, value: Any?)
     case collection(sortField: String?, descending: Bool, blockedIds: [String])
-    case dateRange(field: String, value: Any?, orderBy: String, day: Date)
+    case clue(before: Int, bounds: (s: Double, w: Double, n: Double, e: Double))
 }
 
 final class FirestoreManager {
@@ -49,6 +49,33 @@ final class FirestoreManager {
     }
     
     private init() {}
+    
+    /// 컬렉션 내 모든 도큐먼트에 필드를 추가하는 메서드:
+    /// 모델이 변경됐을 경우 사용.
+    /// **반드시 일회성으로 사용하고 코드 제거할 것**
+    private func updateAllDocuments(
+        collection: FirestoreCollection,
+        fields: [String: Any]
+    ) async throws {
+        let db = Firestore.firestore()
+        let snapshot = try await db.collection(collection.rawValue).getDocuments()
+
+        // Firestore Batch는 최대 500개의 쓰기 작업을 지원
+        // 단위를 500으로 잡고
+        for chunk in stride(from: 0, to: snapshot.documents.count, by: 500) {
+            let batch = db.batch()
+            let documents = Array(
+                snapshot.documents[chunk..<min(chunk + 500, snapshot.documents.count)]
+            )
+
+            for document in documents {
+                batch.updateData(fields, forDocument: document.reference)
+            }
+
+            try await batch.commit()
+        }
+        print("Firestore Field 업데이트 작업 완료")
+    }
     
     private func getActualValue<T>(field: String, value: Any?) -> T? {
         if let val = value as? T {
@@ -127,23 +154,19 @@ final class FirestoreManager {
                 return Disposables.create()
             }
             
-        case let .dateRange(field, value, orderBy, day):
-            let actualValue: Any
-            if value == nil && field == "userId" {
-                actualValue = userId
-            } else {
-                guard let castedValue: Any = getActualValue(field: field, value: value) else {
-                    return Single.error(FirestoreError.noData)
-                }
-                actualValue = castedValue
-            }
+        case let .clue(before, bounds):
+            let (start, end) = Self.timestampOfDay(day: Date(), before: before)
+            let field = ClueModel.CodingKeys.self
             
-            let (start, end) = Self.timestampOfDay(day: day)
             return Single.create { [weak self] single in
                 self?.db.collection(query.collection.rawValue)
-                    .whereField(field, isEqualTo: actualValue)
-                    .whereField(orderBy, isGreaterThanOrEqualTo: start)
-                    .whereField(orderBy, isLessThan: end)
+                    .whereField(field.isSecret.rawValue, isEqualTo: false)
+                    .whereField(field.date.rawValue, isGreaterThanOrEqualTo: start)
+                    .whereField(field.date.rawValue, isLessThan: end)
+                    .whereField(field.latitude.rawValue, isGreaterThan: bounds.s)
+                    .whereField(field.longitude.rawValue, isGreaterThan: bounds.w)
+                    .whereField(field.latitude.rawValue, isLessThan: bounds.n)
+                    .whereField(field.longitude.rawValue, isLessThan: bounds.e)
                     .getDocuments { snapshot, error in
                         if let error = error { single(.failure(error)) }
                         else if let snapshot = snapshot {
@@ -282,9 +305,12 @@ final class FirestoreManager {
     }
     
     //내부: 날짜 day -> Timestamp (시작/끝)
-    static func timestampOfDay(day: Date) -> (start: Timestamp, end: Timestamp) {
+    static func timestampOfDay(day: Date, before: Int) -> (start: Timestamp, end: Timestamp) {
+        let day = day.addingTimeInterval(TimeInterval(-1 * before * 24 * 60 * 60))
+        
         let startOfDay = Calendar.current.startOfDay(for: day)
-        guard let endOfday = Calendar.current.date(byAdding: .day, value: 1, to: startOfDay) else {
+        let today = Calendar.current.startOfDay(for: Date())
+        guard let endOfday = Calendar.current.date(byAdding: .day, value: 1, to: today) else {
             return (Timestamp(), Timestamp())
         }
         return (Timestamp(date: startOfDay), Timestamp(date: endOfday))

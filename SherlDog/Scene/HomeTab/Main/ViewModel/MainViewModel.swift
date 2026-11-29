@@ -13,11 +13,14 @@ import FirebaseAuth
 
 final class MainViewModel {
     
+    // MARK: - Set Data
+    private let clueDateRange: Int = 365 // 며칠 전 단서까지 불러올지
+    
     // MARK: - Input / Output
     struct Input {
         let startTracking: PublishRelay<Void>
         let stopTracking: PublishRelay<Void>
-        let reloadClues: PublishRelay<Void>
+        let mapBounds: BehaviorRelay<NMGLatLngBounds>
     }
     
     struct Output {
@@ -33,7 +36,7 @@ final class MainViewModel {
     
     let startTracking = PublishRelay<Void>()
     let stopTracking = PublishRelay<Void>()
-    let reloadClues = PublishRelay<Void>()
+    let mapBounds = BehaviorRelay<NMGLatLngBounds>(value: .init())
     
     // MARK: - Outputs
     
@@ -43,18 +46,20 @@ final class MainViewModel {
     
     // MARK: - Dependencies
     
+    private let locationManager: CLLocationManager
     private let walkSession: WalkSession
     private let disposeBag = DisposeBag()
     
     // MARK: - Init
     
     init(locationManager: CLLocationManager) {
+        self.locationManager = locationManager
         self.walkSession = WalkSession(locationManager: locationManager)
         
         self.input = Input(
             startTracking: startTracking,
             stopTracking: stopTracking,
-            reloadClues: reloadClues
+            mapBounds: mapBounds
         )
         
         self.output = Output(
@@ -95,15 +100,15 @@ final class MainViewModel {
     }
     
     private func bindClues() {
-        input.reloadClues
-            .subscribe(onNext: { [weak self] in
-                self?.fetchClues()
+        input.mapBounds
+            .subscribe(onNext: { [weak self] bounds in
+                self?.fetchClues(bounds: bounds)
             })
             .disposed(by: disposeBag)
     }
     // MARK: - Clues
     
-    private func fetchClues() {
+    private func fetchClues(bounds: NMGLatLngBounds) {
         guard let userId = AuthSession.currentAppUserId,
                  !userId.isEmpty else {
                self.clues.accept([])
@@ -113,9 +118,24 @@ final class MainViewModel {
         FirestoreManager.shared.fetchQuery(
             FirestoreQuery<ClueModel>(
                 collection: .clues,
-                type: .whereField(field: "userID", value: userId)
+                type: .clue(before: clueDateRange,
+                            bounds: (
+                                s: bounds.southWestLat,
+                                w: bounds.southWestLng,
+                                n: bounds.northEastLat,
+                                e: bounds.northEastLng
+                            )
+                           )
             )
         )
+        .flatMap { clues in
+            let secretFilter = clues.filter { !$0.isSecret }
+            let blockFilter = BlockManager.shared.fetchBlockedUserIds()
+                .map { blocked in secretFilter.filter { !blocked.contains($0.userID) } }
+            
+            return blockFilter
+        }
+        .observe(on: MainScheduler.instance)
         .subscribe(
             onSuccess: { [weak self] clues in
                 self?.clues.accept(clues)

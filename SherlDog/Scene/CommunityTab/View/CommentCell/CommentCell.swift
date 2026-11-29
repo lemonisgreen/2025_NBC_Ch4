@@ -160,7 +160,7 @@ final class CommentCell: UICollectionViewCell {
         
         horizontalStackView.axis = .horizontal
         horizontalStackView.spacing = 12
-        horizontalStackView.alignment = .top
+        horizontalStackView.alignment = .center
         
         buttonStackView.axis = .horizontal
         buttonStackView.spacing = 8

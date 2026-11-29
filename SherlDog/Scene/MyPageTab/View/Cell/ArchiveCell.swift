@@ -1,5 +1,5 @@
 //
-//  InvLogListCell.swift
+//  ArchiveCell.swift
 //  SherlDog
 //
 //  Created by 최규현 on 6/25/25.
@@ -8,10 +8,9 @@
 import UIKit
 import RxSwift
 import RxCocoa
-import Kingfisher
 
-class InvLogListCell: UICollectionViewCell {
-    static let identifier: String = "InvLogListCell"
+class ArchiveCell: UICollectionViewCell {
+    static let identifier: String = "ArchiveCell"
     
     var disposeBag = DisposeBag()
     private let tap = UITapGestureRecognizer()
@@ -34,11 +33,12 @@ class InvLogListCell: UICollectionViewCell {
     private let symbolImageView = UIImageView()
     private let infoLabel = UILabel()
     private let selectedStateImageView = UIImageView()
+    private let secretStateImageView = UIImageView()
     
     private let totalstackView = UIStackView()
     private let caseAndDateStackView = UIStackView()
     private let infoStackView = UIStackView()
-    private let petProfileStackView = UIStackView()
+    private let petProfilesView = OverlappingPetProfilesView()
     
     // MARK: - Initialize
     override init(frame: CGRect) {
@@ -64,8 +64,9 @@ class InvLogListCell: UICollectionViewCell {
         dateLabel.text = nil
         infoLabel.text = nil
         selectedStateImageView.image = nil
+        secretStateImageView.image = nil
         contentView.gestureRecognizers?.removeAll()
-        petProfileStackView.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        petProfilesView.clear()
         self.disposeBag = DisposeBag()
     }
     
@@ -74,40 +75,28 @@ class InvLogListCell: UICollectionViewCell {
     }
 }
 
-extension InvLogListCell {
+extension ArchiveCell {
     
     func settingCell(data: WalkResultToList) {
         self.dateLabel.text = data.date
-        self.caseNumberLabel.text = String(format: SDLiteral.InvLogListView.caseNumber, data.caseNumber)
-        self.infoLabel.text = String(format: SDLiteral.InvLogListView.infoLabel,
+        self.caseNumberLabel.text = String(format: SDLiteral.ArchiveView.InvLog.caseNumber, data.caseNumber)
+        self.infoLabel.text = String(format: SDLiteral.ArchiveView.InvLog.infoLabel,
                                      data.distance,
                                      data.duration,
                                      data.steps)
         
-        data.petProfile.forEach { profile in
-            let imageView = UIImageView()
-            imageView.layer.cornerRadius = 18
-            imageView.clipsToBounds = true
-            
-            imageView.snp.makeConstraints { $0.size.equalTo(36) }
-            
-            let processor = DownsamplingImageProcessor(size: .init(width: 36, height: 36))
-            
-            imageView.kf.indicatorType = .activity
-            KF.url(URL(string: profile.image))
-                .placeholder(UIImage.petAvatar)
-                .setProcessor(processor)
-                .cacheOriginalImage()
-                .fade(duration: 0.25)
-                .onFailureImage(UIImage.petAvatar)
-                .onSuccess { result in }
-                .onFailure { error in }
-                .set(to: imageView)
-            
-            self.petProfileStackView.addArrangedSubview(imageView)
-        }
+        petProfilesView.setProfiles(data.petProfile)
     }
-    
+
+    func settingCell(data: ClueToList) {
+        dateLabel.text = data.date
+        caseNumberLabel.text = String(format: SDLiteral.ArchiveView.Clue.caseNumber, data.caseNumber)
+        infoLabel.text = data.clue.content
+        petProfilesView.setProfiles(data.petProfile)
+        secretStateImageView.isHidden = false
+        secretStateImageView.image = data.clue.isSecret ? .stateLock : .stateUnlock
+    }
+
     func bind(isSelectMode: Driver<Bool>) {
         isSelectMode
             .drive(onNext: { [weak self] in self?.toggleSelectMode(selectable: $0) })
@@ -136,12 +125,13 @@ extension InvLogListCell {
         [
             caseAndDateStackView,
             infoStackView,
-            petProfileStackView
+            petProfilesView
         ].forEach { totalstackView.addArrangedSubview($0) }
         
         contentView.addSubviews([
             totalstackView,
-            selectedStateImageView
+            selectedStateImageView,
+            secretStateImageView
         ])
         
         contentView.backgroundColor = .white
@@ -165,10 +155,6 @@ extension InvLogListCell {
         infoStackView.spacing = 3
         infoStackView.alignment = .center
         
-        petProfileStackView.axis = .horizontal
-        petProfileStackView.spacing = -8
-        petProfileStackView.alignment = .center
-        
         caseNumberLabel.font = .title5
         caseNumberLabel.textColor = .gray500
         
@@ -186,6 +172,9 @@ extension InvLogListCell {
             .withTintColor(.gray200, renderingMode: .alwaysOriginal)
         selectedStateImageView.contentMode = .scaleAspectFit
         selectedStateImageView.isHidden = true
+        
+        secretStateImageView.contentMode = .scaleAspectFit
+        secretStateImageView.isHidden = true
     }
     
     private func configureUI() {
@@ -198,11 +187,15 @@ extension InvLogListCell {
         selectedStateImageView.snp.makeConstraints {
             $0.top.trailing.equalToSuperview().inset(10)
         }
+        
+        secretStateImageView.snp.makeConstraints {
+            $0.bottom.trailing.equalToSuperview().inset(4)
+        }
     }
     
 }
 
-extension InvLogListCell {
+extension ArchiveCell {
     fileprivate var cellTap: ControlEvent<Void> {
         ControlEvent(
             events: self.tap.rx.event
@@ -212,7 +205,7 @@ extension InvLogListCell {
     }
 }
 
-extension Reactive where Base: InvLogListCell {
+extension Reactive where Base: ArchiveCell {
     var cellTap: ControlEvent<Void> {
         base.cellTap
     }

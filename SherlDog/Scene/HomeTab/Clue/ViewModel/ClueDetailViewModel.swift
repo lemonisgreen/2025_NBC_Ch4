@@ -21,8 +21,19 @@ final class ClueDetailViewModel {
     let clueCount = BehaviorRelay<Int>(value: 0)
     
     struct ClueCellData {
-        let imageURL: String
-        let content: String
+        var clue: ClueModel
+        let profile: HumanProfileModel?
+        let petProfiles: [PetProfile]
+        var imageURL: String { clue.image }
+        var content: String { clue.content }
+        var header: PostHeaderModel {
+            PostHeaderModel(
+                profileImage: profile?.image ?? "",
+                name: profile?.nickname ?? SDLiteral.CommunityView.unknownUser,
+                petProfile: petProfiles,
+                postDate: clue.date
+            )
+        }
     }
     
     // MARK: - Inputs
@@ -40,6 +51,7 @@ final class ClueDetailViewModel {
     typealias ClueDataSource = SectionModel<String, ClueCellData>
     private var data = [ClueCellData]() {
         didSet {
+            self.clueCount.accept(data.count)
             self.output.cellData.accept([ClueDataSource(model: "", items: self.data)])
         }
     }
@@ -49,7 +61,12 @@ final class ClueDetailViewModel {
     
     init(clue: ClueModel) {
         self.output.isLoading.accept(true)
-        updateUI(with: clue)
+        updateCluster(with: [clue])
+    }
+    
+    init(clues: [ClueModel]) {
+        self.output.isLoading.accept(true)
+        self.updateCluster(with: clues)
     }
     
     // 새로운 초기화 메서드 추가
@@ -64,17 +81,65 @@ final class ClueDetailViewModel {
         fetchCluesData(day: day)
     }
     
-    private func updateUI(with clue: ClueModel) {
-        data.append(ClueCellData(imageURL: clue.image, content: clue.content))
-        self.output.isLoading.accept(false)
+    func applyMenuResult(_ event: PostMenuEvent) {
+        switch event {
+        case .delete(let id), .report(let id):
+            data.removeAll { $0.clue.documentId == id }
+        case .block(let userId):
+            data.removeAll { $0.clue.userID == userId }
+        case .fix, .error:
+            break
+        }
     }
-    
+
+    func updateClue(_ clue: ClueModel) {
+        guard let id = clue.documentId,
+              let index = data.firstIndex(where: { $0.clue.documentId == id }) else { return }
+        data[index].clue = clue
+    }
+
+    private func updateCluster(with clues: [ClueModel]) {
+        guard !clues.isEmpty else {
+            data = []
+            output.isLoading.accept(false)
+            return
+        }
+        
+        let clues = clues.sorted {
+            $0.date.dateValue() > $1.date.dateValue()
+        }
+        
+        let profiles = Set(clues.map(\.userID)).map { userId in
+            FirestoreManager.shared.fetchQuery(FirestoreQuery<HumanProfileModel>(
+                collection: .humanProfile, type: .document(id: userId)
+            ))
+            .map { (userId, $0.first) }
+            .catchAndReturn((userId, nil))
+        }
+        let petProfileIds = Set(clues.flatMap(\.petProfileId).filter { !$0.isEmpty })
+
+        Single.zip(Single.zip(profiles), loadPetProfiles(ids: petProfileIds))
+            .observe(on: MainScheduler.instance)
+            .subscribe(onSuccess: { [weak self] result in
+                let (profiles, petsById) = result
+                let profilesById = Dictionary(uniqueKeysWithValues: profiles)
+                self?.data = clues.map { clue in
+                    ClueCellData(
+                        clue: clue,
+                        profile: profilesById[clue.userID] ?? nil,
+                        petProfiles: clue.petProfileId.compactMap { petsById[$0] }
+                    )
+                }
+                self?.output.isLoading.accept(false)
+            }, onFailure: { [weak self] error in
+                self?.output.isLoading.accept(false)
+                self?.output.errorMessage.accept(error.localizedDescription)
+            })
+            .disposed(by: disposeBag)
+    }
+
     private func fetchCluesData(day: Date) {
         let userId = AuthSession.currentAppUserId
-        
-        let calendar = Calendar.current
-        let startOfDay = calendar.startOfDay(for: day)
-        let endOfDay = calendar.date(byAdding: .day, value: 1, to: startOfDay)!
         
         FirestoreManager.shared.fetchQuery(
             FirestoreQuery<ClueModel>(
@@ -93,18 +158,12 @@ final class ClueDetailViewModel {
             }
         }
         .subscribe(on: ConcurrentDispatchQueueScheduler(qos: .background))
+        .observe(on: MainScheduler.instance)
         .subscribe(
             onSuccess: { [weak self] clues in
                 guard let self else { return }
                 
-                self.data = clues.map {
-                    ClueCellData(
-                        imageURL: $0.image,
-                        content: $0.content
-                    )
-                }
-                self.clueCount.accept(clues.count)
-                self.output.isLoading.accept(false)
+                self.updateCluster(with: clues)
             },
             onFailure: { [weak self] error in
                 self?.output.isLoading.accept(false)
@@ -112,5 +171,20 @@ final class ClueDetailViewModel {
             }
         )
         .disposed(by: disposeBag)
+    }
+
+    private func loadPetProfiles(ids: Set<String>) -> Single<[String: PetProfile]> {
+        guard !ids.isEmpty else { return .just([:]) }
+
+        let requests = ids.map { id in
+            FirestoreManager.shared.fetchQuery(
+                FirestoreQuery<PetProfile>(collection: .petProfile, type: .document(id: id))
+            )
+            .catchAndReturn([])
+            .map { profiles in profiles.first.map { (id, $0) } }
+        }
+
+        return Single.zip(requests)
+            .map { Dictionary(uniqueKeysWithValues: $0.compactMap { $0 }) }
     }
 }
