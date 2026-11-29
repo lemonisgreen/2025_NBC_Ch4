@@ -33,6 +33,7 @@ class ArchiveCell: UICollectionViewCell {
     private let symbolImageView = UIImageView()
     private let infoLabel = UILabel()
     private let selectedStateImageView = UIImageView()
+    private let secretStateImageView = UIImageView()
     
     private let totalstackView = UIStackView()
     private let caseAndDateStackView = UIStackView()
@@ -63,6 +64,7 @@ class ArchiveCell: UICollectionViewCell {
         dateLabel.text = nil
         infoLabel.text = nil
         selectedStateImageView.image = nil
+        secretStateImageView.image = nil
         contentView.gestureRecognizers?.removeAll()
         petProfilesView.clear()
         self.disposeBag = DisposeBag()
@@ -91,6 +93,8 @@ extension ArchiveCell {
         caseNumberLabel.text = String(format: SDLiteral.ArchiveView.Clue.caseNumber, data.caseNumber)
         infoLabel.text = data.clue.content
         petProfilesView.setProfiles(data.petProfile)
+        secretStateImageView.isHidden = false
+        secretStateImageView.image = data.clue.isSecret ? .stateLock : .stateUnlock
     }
 
     func bind(isSelectMode: Driver<Bool>) {
@@ -126,7 +130,8 @@ extension ArchiveCell {
         
         contentView.addSubviews([
             totalstackView,
-            selectedStateImageView
+            selectedStateImageView,
+            secretStateImageView
         ])
         
         contentView.backgroundColor = .white
@@ -167,6 +172,9 @@ extension ArchiveCell {
             .withTintColor(.gray200, renderingMode: .alwaysOriginal)
         selectedStateImageView.contentMode = .scaleAspectFit
         selectedStateImageView.isHidden = true
+        
+        secretStateImageView.contentMode = .scaleAspectFit
+        secretStateImageView.isHidden = true
     }
     
     private func configureUI() {
@@ -178,6 +186,10 @@ extension ArchiveCell {
         
         selectedStateImageView.snp.makeConstraints {
             $0.top.trailing.equalToSuperview().inset(10)
+        }
+        
+        secretStateImageView.snp.makeConstraints {
+            $0.bottom.trailing.equalToSuperview().inset(4)
         }
     }
     

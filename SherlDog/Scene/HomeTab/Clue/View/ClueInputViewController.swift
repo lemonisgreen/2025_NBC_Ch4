@@ -48,6 +48,7 @@ class ClueInputViewController: UIViewController {
     private let cancelButton = UIButton()
     private let imageView = UIImageView()
     private let textView = UITextView()
+    private let isSecretToggleButton = UIButton()
     private let registerButton = UIButton()
     private let countLabel = UILabel()
     private let placeholderLabel = UILabel()
@@ -94,6 +95,7 @@ class ClueInputViewController: UIViewController {
         bindRegisterAction()
         if let currentClue {
             textView.text = currentClue.content
+            isSecretToggleButton.isSelected = currentClue.isSecret
             imageView.kf.setImage(with: URL(string: currentClue.image), placeholder: UIImage.emptyClueDog)
         }
         bindTextView()
@@ -145,10 +147,17 @@ class ClueInputViewController: UIViewController {
         registerButton.backgroundColor = .keycolorPrimary3
         registerButton.layer.cornerRadius = 6
         
+        isSecretToggleButton.setImage(.stateUnlock, for: .normal)
+        isSecretToggleButton.setImage(.stateLock, for: .selected)
+        var config = UIButton.Configuration.plain()
+        config.buttonSize = .mini
+        config.background.backgroundColor = .gray100
+        isSecretToggleButton.configuration = config
+        
         countLabel.font = .alert2
         countLabel.textColor = .gray400
         
-        [clueLabel, cancelButton, imageView, textView, registerButton, countLabel, loadingIndicator].forEach { view.addSubview($0) }
+        [clueLabel, cancelButton, imageView, isSecretToggleButton, textView, registerButton, countLabel, loadingIndicator].forEach { view.addSubview($0) }
     }
     
     private func setupConstraints() {
@@ -167,6 +176,10 @@ class ClueInputViewController: UIViewController {
             $0.leading.trailing.equalToSuperview().inset(16)
             $0.height.equalTo(imageView.snp.width).multipliedBy(1.1).priority(.low)
             $0.height.greaterThanOrEqualTo(100).priority(.low)
+        }
+        
+        isSecretToggleButton.snp.makeConstraints {
+            $0.bottom.trailing.equalTo(imageView).inset(4)
         }
         
         textView.snp.makeConstraints{
@@ -205,6 +218,12 @@ class ClueInputViewController: UIViewController {
                     guard let cameraViewModel = self?.cameraViewModel else { return }
                     cameraViewModel.input.accept(.dismiss)
                 }
+            })
+            .disposed(by: disposeBag)
+        
+        self.isSecretToggleButton.rx.tap
+            .bind(onNext: { [weak self] in
+                self?.isSecretToggleButton.isSelected.toggle()
             })
             .disposed(by: disposeBag)
     }
@@ -285,7 +304,7 @@ class ClueInputViewController: UIViewController {
         var updatedClue = ClueModel(
             userID: currentClue.userID,
             petProfileId: currentClue.petProfileId,
-            isSecret: currentClue.isSecret,
+            isSecret: self.isSecretToggleButton.isSelected,
             latitude: currentClue.latitude,
             longitude: currentClue.longitude,
             content: updatedText,
@@ -336,11 +355,13 @@ class ClueInputViewController: UIViewController {
         guard let markerLocation else { return }
         guard let sender = cameraViewModel?.output.sender.value,
               case .clueLeave(let ids) = sender else { return }
-
+        
+        let isSecret = self.isSecretToggleButton.isSelected
+        
         let clue = ClueModel(
             userID: userId,
             petProfileId: ids,
-            isSecret: false, // TODO: 변경!!!!!!!!!!!!!!!
+            isSecret: isSecret,
             latitude: markerLocation.latitude,
             longitude: markerLocation.longitude,
             content: text,
